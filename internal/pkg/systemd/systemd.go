@@ -3,6 +3,7 @@ package systemd
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/godbus/dbus"
 )
@@ -20,10 +21,15 @@ func Load(serviceName string) (*Unit, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to system bus: %w", err)
 	}
-	defer conn.Close()
+	// Do not close the shared SystemBus connection; it is a singleton
+
+	unitName := serviceName
+	if !strings.HasSuffix(unitName, ".service") {
+		unitName = unitName + ".service"
+	}
 
 	var path dbus.ObjectPath
-	err = conn.Object(destBus, objectPath).Call(mngerMethod+".GetUnit", 0, serviceName).Store(&path)
+	err = conn.Object(destBus, objectPath).Call(mngerMethod+".GetUnit", 0, unitName).Store(&path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get object path: %w", err)
 	}
@@ -76,20 +82,24 @@ func Send(serviceName string, action string, mode string) error {
 	if err != nil {
 		return fmt.Errorf("failed to connect to system bus: %w", err)
 	}
-	defer conn.Close()
+
+	unitName := serviceName
+	if !strings.HasSuffix(unitName, ".service") {
+		unitName = unitName + ".service"
+	}
 
 	var path dbus.ObjectPath
 	obj := conn.Object(destBus, objectPath)
 
 	switch action {
 	case "start":
-		err = obj.Call(mngerMethod+".StartUnit", 0, serviceName, mode).Store(&path)
+		err = obj.Call(mngerMethod+".StartUnit", 0, unitName, mode).Store(&path)
 	case "restart":
-		err = obj.Call(mngerMethod+".RestartUnit", 0, serviceName, mode).Store(&path)
+		err = obj.Call(mngerMethod+".RestartUnit", 0, unitName, mode).Store(&path)
 	case "stop":
-		err = obj.Call(mngerMethod+".StopUnit", 0, serviceName, mode).Store(&path)
+		err = obj.Call(mngerMethod+".StopUnit", 0, unitName, mode).Store(&path)
 	case "reload":
-		err = obj.Call(mngerMethod+".ReloadUnit", 0, serviceName, mode).Store(&path)
+		err = obj.Call(mngerMethod+".ReloadUnit", 0, unitName, mode).Store(&path)
 	default:
 		return fmt.Errorf("unknown action: %s", action)
 	}
@@ -105,12 +115,15 @@ func EnableUnit(serviceName string) error {
 	if err != nil {
 		return fmt.Errorf("failed to connect to system bus: %w", err)
 	}
-	defer conn.Close()
 
 	obj := conn.Object(destBus, objectPath)
 
-	// EnableUnitFiles 方法的参数: files, runtime, force
-	files := []string{serviceName}
+	// EnableUnitFiles requires the full unit filename with .service suffix
+	unitName := serviceName
+	if !strings.HasSuffix(unitName, ".service") {
+		unitName = unitName + ".service"
+	}
+	files := []string{unitName}
 	runtime := false
 	force := false
 
@@ -130,12 +143,15 @@ func DisableUnit(serviceName string) error {
 	if err != nil {
 		return fmt.Errorf("failed to connect to system bus: %w", err)
 	}
-	defer conn.Close()
 
 	obj := conn.Object(destBus, objectPath)
 
-	// DisableUnitFiles 方法的参数: files, runtime
-	files := []string{serviceName}
+	// DisableUnitFiles requires the full unit filename with .service suffix
+	unitName := serviceName
+	if !strings.HasSuffix(unitName, ".service") {
+		unitName = unitName + ".service"
+	}
+	files := []string{unitName}
 	runtime := false
 
 	var changes []interface{}
@@ -153,7 +169,6 @@ func ReloadDaemon() error {
 	if err != nil {
 		return fmt.Errorf("failed to connect to system bus: %w", err)
 	}
-	defer conn.Close()
 
 	obj := conn.Object(destBus, objectPath)
 	err = obj.Call(mngerMethod+".Reload", 0).Err
@@ -190,7 +205,6 @@ func CheckSystemdAvailable() error {
 	if err != nil {
 		return fmt.Errorf("failed to connect to system bus: %w", err)
 	}
-	defer conn.Close()
 
 	obj := conn.Object(destBus, objectPath)
 
@@ -210,7 +224,6 @@ func ListUnits(ctx context.Context) ([]*Unit, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to system bus: %w", err)
 	}
-	defer conn.Close()
 
 	// 调用ListUnits方法获取所有单元
 	obj := conn.Object(destBus, objectPath)
