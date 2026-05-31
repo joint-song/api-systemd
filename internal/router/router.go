@@ -6,6 +6,7 @@ import (
 	"api-systemd/internal/pkg/config"
 	"api-systemd/internal/pkg/logger"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -21,7 +22,7 @@ func New(cfg *config.Config) *chi.Mux {
 	r.Use(middleware.RealIP)
 	r.Use(customLogger)
 	r.Use(middleware.Recoverer)
-	r.Use(customCORS)
+	r.Use(corsMiddleware(cfg.Security.AllowedHosts))
 	r.Use(middleware.Timeout(60 * time.Second))
 	r.Use(middleware.Compress(5))
 
@@ -73,8 +74,10 @@ func setupRoutes(r *chi.Mux, app *app.App) {
 		w.Write([]byte("pong"))
 	})
 
-	// 添加路由调试信息（开发环境）
-	r.Mount("/debug", middleware.Profiler())
+	// 添加路由调试信息（仅在开发环境启用）
+	if os.Getenv("ENABLE_DEBUG") == "true" {
+		r.Mount("/debug", middleware.Profiler())
+	}
 }
 
 // customLogger 自定义日志中间件
@@ -107,19 +110,38 @@ func customLogger(next http.Handler) http.Handler {
 	})
 }
 
-// customCORS 自定义CORS中间件
-func customCORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID")
-		w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID")
-
-		if r.Method == "OPTIONS" {
-			w.WriteHeader(http.StatusOK)
-			return
+// corsMiddleware creates a CORS middleware that respects the allowed-hosts list.
+func corsMiddleware(allowedHosts []string) func(http.Handler) http.Handler {
+	allowed := make(map[string]bool, len(allowedHosts))
+	allowAll := false
+	for _, h := range allowedHosts {
+		if h == "*" {
+			allowAll = true
 		}
+		allowed[h] = true
+	}
 
-		next.ServeHTTP(w, r)
-	})
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			origin := r.Header.Get("Origin")
+
+			if allowAll {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+			} else if allowed[origin] {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+			}
+
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Request-ID")
+			w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID")
+			w.Header().Set("Vary", "Origin")
+
+			if r.Method == "OPTIONS" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
 }

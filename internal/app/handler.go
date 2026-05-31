@@ -39,22 +39,22 @@ func getServiceName(r *http.Request) string {
 // 启动 Systemd 服务
 func (s *App) StartService(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	service := r.URL.Query().Get("service")
+	serviceName := getServiceName(r)
 
-	if err := validator.ValidateServiceName(service); err != nil {
-		logger.Error(ctx, "StartService validation failed", "error", err, "service", service)
+	if err := validator.ValidateServiceName(serviceName); err != nil {
+		logger.Error(ctx, "StartService validation failed", "error", err, "service", serviceName)
 		apiResponse(w, -1, "validation failed", err.Error())
 		return
 	}
 
-	err := s.Service.Start(ctx, service)
+	err := s.Service.Start(ctx, serviceName)
 	if err != nil {
-		logger.Error(ctx, "StartService failed", "error", err, "service", service)
+		logger.Error(ctx, "StartService failed", "error", err, "service", serviceName)
 		apiResponse(w, -1, "failed", err.Error())
 		return
 	}
 
-	apiResponse(w, 0, "ok", map[string]string{"service": service, "status": "started"})
+	apiResponse(w, 0, "ok", map[string]string{"service": serviceName, "status": "started"})
 }
 
 // CreateConfig 创建配置
@@ -252,10 +252,14 @@ func (s *App) GetLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	const maxLogLines = 10000
 	lines := 50 // 默认50行
 	if linesStr != "" {
 		if parsedLines, err := strconv.Atoi(linesStr); err == nil && parsedLines > 0 {
 			lines = parsedLines
+			if lines > maxLogLines {
+				lines = maxLogLines
+			}
 		}
 	}
 
