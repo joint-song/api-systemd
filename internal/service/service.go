@@ -87,7 +87,7 @@ type ServiceInfo struct {
 // Deploy 部署服务（统一的增强版本）
 func (s *service) Deploy(ctx context.Context, params *DeployRequest) error {
 	// 参数验证
-	if err := validator.ValidateServiceName(params.Service); err != nil {
+	if err := validator.ValidateDeployParams(params.Service, params.Path, params.PackageURL, params.StartCommand); err != nil {
 		logger.Error(ctx, "Deploy validation failed", "error", err, "service", params.Service)
 		return fmt.Errorf("validation failed: %w", err)
 	}

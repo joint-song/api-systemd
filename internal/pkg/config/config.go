@@ -143,13 +143,10 @@ func getStringSliceEnv(key string, defaultValue []string) []string {
 
 // generateTempAPIKey 生成临时API密钥
 func generateTempAPIKey() string {
-	// 生成32字节的随机数据
-	bytes := make([]byte, 32)
-	if _, err := rand.Read(bytes); err != nil {
-		// 如果随机数生成失败，使用时间戳作为后备方案
-		return fmt.Sprintf("tmp-api-key-%d", time.Now().Unix())
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		fmt.Fprintf(os.Stderr, "FATAL: crypto/rand failed: %v\n", err)
+		os.Exit(1)
 	}
-
-	// 转换为十六进制字符串
-	return "tmp-" + hex.EncodeToString(bytes)
+	return "tmp-" + hex.EncodeToString(b)
 }

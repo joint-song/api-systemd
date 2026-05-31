@@ -83,11 +83,16 @@ func (he *HookExecutor) ExecuteHook(ctx context.Context, hook Hook, serviceName 
 	return event
 }
 
+// shellSafeValue returns a single-quoted, shell-safe substitution value.
+func shellSafeValue(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'"
+}
+
 // executeCommand 执行命令
 func (he *HookExecutor) executeCommand(ctx context.Context, hook Hook, event *HookEvent) error {
-	// 替换变量
-	command := strings.ReplaceAll(hook.Command, "${SERVICE_NAME}", event.ServiceName)
-	command = strings.ReplaceAll(command, "${HOOK_TYPE}", string(event.HookType))
+	// Replace variables with properly escaped values to prevent injection.
+	command := strings.ReplaceAll(hook.Command, "${SERVICE_NAME}", shellSafeValue(event.ServiceName))
+	command = strings.ReplaceAll(command, "${HOOK_TYPE}", shellSafeValue(string(event.HookType)))
 
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	output, err := cmd.CombinedOutput()

@@ -3,6 +3,7 @@ package middleware
 import (
 	"api-systemd/internal/pkg/config"
 	"api-systemd/internal/pkg/logger"
+	"encoding/json"
 	"net/http"
 	"strings"
 )
@@ -78,6 +79,10 @@ func respondWithError(w http.ResponseWriter, statusCode int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 
-	// 简单的JSON响应
-	w.Write([]byte(`{"code": -1, "status": "error", "message": "` + message + `"}`))
+	resp, _ := json.Marshal(map[string]interface{}{
+		"code":    -1,
+		"status":  "error",
+		"message": message,
+	})
+	w.Write(resp)
 }
